@@ -1,0 +1,35 @@
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Trained models and large binary assets
+models/
+*.pt
+
+# Training data
+data/
+
+# Generated outputs
+outputs/
+
+# IDE
+.vscode/
+.idea/
+.claude
+
+# Logs and temp files
+*.log
+*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Text files
+.gitignore
+NOTES.md
