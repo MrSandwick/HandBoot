@@ -75,3 +75,48 @@ GESTURE_ACTIONS = {
     "thumb_down": "volume_down",
     "peace":      "alt_tab",
 }
+
+# ---------------------------------------------------------------------------
+# Dynamic gesture labels
+# "neutral" is index 0 — the resting state (no motion / small drift).
+# Number keys 1–N in dynamic_collector map to this list in order.
+# ---------------------------------------------------------------------------
+DYNAMIC_GESTURE_LABELS = [
+    "neutral",       # resting — no action
+    "swipe_left",    # previous track
+    "swipe_right",   # next track
+    "circle",        # open Windows Settings (Win+I)
+    "wave",          # show desktop (Win+D)
+]
+
+# ---------------------------------------------------------------------------
+# Dynamic gesture → Windows action mapping
+# ---------------------------------------------------------------------------
+DYNAMIC_GESTURE_ACTIONS = {
+    "neutral":     "none",
+    "swipe_left":  "prev_track",
+    "swipe_right": "next_track",
+    "circle":      "open_settings",
+    "wave":        "show_desktop",
+}
+
+# ---------------------------------------------------------------------------
+# Sequence settings
+# Frames captured per dynamic sample. At ~30 fps, 30 frames ≈ 1 second.
+# Must match between collection and inference — change only before retraining.
+# ---------------------------------------------------------------------------
+SEQUENCE_LENGTH = 30
+
+# ---------------------------------------------------------------------------
+# Recognition mode
+# "static"  — KNN/MLP on single frames (existing behaviour).
+# "dynamic" — LSTM on a rolling window of SEQUENCE_LENGTH frames.
+# ---------------------------------------------------------------------------
+MODE = "static"
+
+# ---------------------------------------------------------------------------
+# Dynamic-mode cooldown
+# Frames to suppress new predictions after a dynamic gesture fires.
+# Prevents the sliding window from retriggering as it advances past the motion.
+# ---------------------------------------------------------------------------
+DYNAMIC_COOLDOWN_FRAMES = 20
