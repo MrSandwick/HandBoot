@@ -60,6 +60,12 @@ HOLD_FRAMES = 15
 # Values are string tags that controller.py dispatches on.
 # Remapping a gesture = changing one value here.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Active classifier — switch between "knn" and "mlp".
+# Recognizer loads the corresponding saved model from models/.
+# ---------------------------------------------------------------------------
+CLASSIFIER = "mlp"
+
 GESTURE_ACTIONS = {
     "fist":       "none",
     "open_palm":  "media_play_pause",
