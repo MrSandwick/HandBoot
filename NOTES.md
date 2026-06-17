@@ -177,62 +177,67 @@ so the test set remains fully held out and the reported test accuracy is unbiase
 
 | Epoch | Train loss | Train acc | Val loss | Val acc |
 |-------|-----------|-----------|----------|---------|
-| 1     | 1.93      | 20.8%     | 1.87     | 34.0%   |
-| 20    | 0.54      | 82.2%     | 0.44     | 84.9%   |
-| 40    | 0.26      | 91.6%     | 0.23     | 96.2%   |
-| 60    | 0.20      | 94.3%     | 0.20     | 96.2%   |
-| 76    | —         | —         | —        | — *(best checkpoint)* |
-| 96    | —         | —         | —        | — *(early stop)* |
+| 1     | 1.93      | 21.8%     | 1.87     | 32.1%   |
+| 20    | 0.55      | 81.2%     | 0.44     | 83.0%   |
+| 40    | 0.28      | 91.9%     | 0.26     | 94.3%   |
+| 46    | —         | —         | —        | — *(best checkpoint)* |
+| 66    | —         | —         | —        | — *(early stop, patience=20)* |
 
-Val accuracy plateaued around epoch 40 (~96% on the small val set). The train
-loss continued to drop slightly while val loss stalled — a mild overfitting
-signal that early stopping correctly caught.
+Val accuracy converged around epoch 40 (~94% on the val slice). The train loss
+continued decreasing slightly while val loss stalled — the mild overfitting signal
+that early stopping is designed to catch. The model trained in 66 epochs total,
+well within the 300-epoch budget.
 
-### Results: KNN vs MLP (88-sample test set, same split)
+### Results: KNN vs MLP (88-sample test set, same 80/20 stratified split)
 
 | Model | Overall accuracy |
 |-------|-----------------|
-| KNN (K=5) | *run `python -m src.compare` to fill in* |
-| MLP (42→64→32→7) | **90.9%** |
+| KNN (K=5) | **94.3%** |
+| MLP (42→64→32→7) | **95.5%** |
 
-Per-class MLP results (test set, n=88):
+Full per-class breakdown (test set, n=88):
 
-| Gesture     | Precision | Recall | F1   | Support |
-|-------------|-----------|--------|------|---------|
-| fist        | 0.92      | 0.86   | 0.89 | 14      |
-| open_palm   | 0.94      | 0.88   | 0.91 | 17      |
-| index_up    | 0.77      | 0.91   | 0.83 | 11      |
-| pinch       | 0.80      | 0.73   | 0.76 | 11      |
-| thumb_up    | 1.00      | 1.00   | 1.00 | 10      |
-| thumb_down  | 1.00      | 1.00   | 1.00 | 12      |
-| peace       | 0.93      | 1.00   | 0.96 | 13      |
-| **macro avg** | **0.91** | **0.91** | **0.91** | 88 |
+| Gesture      | KNN prec | KNN rec | KNN F1 | MLP prec | MLP rec | MLP F1 | n  |
+|-------------|----------|---------|--------|----------|---------|--------|----|
+| fist        | 0.85     | 0.79    | 0.81   | 0.86     | 0.86    | 0.86   | 14 |
+| open_palm   | 1.00     | 1.00    | 1.00   | 0.94     | 1.00    | 0.97   | 17 |
+| index_up    | 0.92     | 1.00    | 0.96   | 1.00     | 1.00    | 1.00   | 11 |
+| pinch       | 0.82     | 0.82    | 0.82   | 0.90     | 0.82    | 0.86   | 11 |
+| thumb_up    | 1.00     | 1.00    | 1.00   | 1.00     | 1.00    | 1.00   | 10 |
+| thumb_down  | 1.00     | 1.00    | 1.00   | 1.00     | 1.00    | 1.00   | 12 |
+| peace       | 1.00     | 1.00    | 1.00   | 1.00     | 1.00    | 1.00   | 13 |
+| **macro avg** | **0.94** | **0.94** | **0.94** | **0.96** | **0.95** | **0.96** | 88 |
 
-**Strongest classes:** `thumb_up`, `thumb_down`, `peace` — perfect F1. These
-gestures have highly distinctive landmark configurations with minimal inter-class
-confusion.
+**Strongest classes for both models:** `thumb_up`, `thumb_down`, `peace` —
+perfect F1 across the board. These gestures have highly distinctive landmark
+configurations with no inter-class ambiguity.
 
-**Weakest class: `pinch`** (F1=0.76). Pinch is visually similar to `fist` at
-partial overlap, and the 42-float vector does not encode finger-tip proximity
-explicitly — it can only infer it from relative coordinates. More training
-samples and possibly adding fingertip-distance features would help.
+**Weakest class: `fist`** — the only class where both models struggle noticeably
+(KNN F1=0.81, MLP F1=0.86). Fist is the neutral resting state and occupies a
+region of pose space adjacent to several other gestures (pinch, slightly closed
+hand). Samples are also likely more variable since users return to fist as a
+transition pose, not as a deliberate held gesture.
 
-**`index_up`** recall is high (0.91) but precision is lower (0.77), meaning the
-model sometimes predicts `index_up` when the true gesture is something else.
-This is consistent with `index_up` being a transitional pose that other gestures
-pass through.
+**`pinch`** is the second-weakest class (KNN F1=0.82, MLP F1=0.86). Pinch is
+visually similar to fist at partial closure, and the 42-float vector encodes
+only relative joint positions — it cannot measure fingertip proximity directly.
+Both models handle it comparably; more diverse training samples would help both.
 
 ### Honest comparison note
 
-At this dataset size (~400 samples, 7 classes), KNN and MLP are expected to
-perform similarly. KNN essentially memorises the training set and uses
-neighbourhood voting — a strong strategy when the feature space is well-normalised
-(which it is, thanks to `features.py`) and the training set is dense relative to
-the decision boundaries. The MLP must learn the same boundaries from gradient
-descent with a much smaller effective capacity (due to regularisation). If the MLP
-underperforms KNN, that is a legitimate result, not a failure: it correctly
-reflects that neural networks do not automatically beat simpler methods on small,
-well-structured datasets. The comparison is the scientific contribution.
+The MLP marginally outperforms KNN on this test set (95.5% vs 94.3%), but the
+1.2-percentage-point gap is within the noise of an 88-sample test set and should
+not be over-interpreted. Both models handle 5 of the 7 classes perfectly; the
+difference is concentrated in `fist` where the MLP gains 5 F1 points.
+
+The result is still scientifically interesting: with only ~300 training samples,
+heavy regularisation (dropout + weight decay + early stopping), and a small
+architecture, the MLP matches and slightly exceeds a well-tuned KNN. This is
+consistent with the literature — MLPs can generalise better than KNN when the
+decision boundary is non-linear, even at small data sizes, provided overfitting
+is controlled. It is equally valid if the result reverses on a different random
+seed or data collection session; the methodology (identical split, honest
+evaluation) is the contribution, not the margin.
 
 ---
 

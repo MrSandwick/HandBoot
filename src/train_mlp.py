@@ -85,13 +85,13 @@ def main() -> None:
     X, y_str = load_dataset(DATA_PATH)
     print(f"Loaded {len(X)} samples\n")
 
-    # Encode string labels to integers using the config order so indices are stable.
     label_to_idx = {lbl: i for i, lbl in enumerate(GESTURE_LABELS)}
-    y = np.array([label_to_idx[lbl] for lbl in y_str], dtype=np.int64)
 
-    # Outer 80/20 test split — same random_state as KNN so both models see the
-    # same test set.
-    X_trainval, X_test, y_trainval, y_test = make_split(X, y)
+    # Outer 80/20 split on string labels — identical to KNN's split so both
+    # models see exactly the same test samples. Encode to integers afterwards.
+    X_trainval, X_test, y_tv_str, y_test_str_raw = make_split(X, y_str)
+    y_trainval = np.array([label_to_idx[lbl] for lbl in y_tv_str],       dtype=np.int64)
+    y_test     = np.array([label_to_idx[lbl] for lbl in y_test_str_raw], dtype=np.int64)
 
     # Inner val slice carved from the training portion only.
     X_train, X_val, y_train, y_val = train_test_split(
