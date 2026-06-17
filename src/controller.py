@@ -31,7 +31,7 @@ WINDOWS-SPECIFIC NOTES
 
 import pyautogui
 
-from src.config import GESTURE_ACTIONS
+from src.config import DYNAMIC_GESTURE_ACTIONS, GESTURE_ACTIONS
 
 # Disable the automatic 0.1 s pause pyautogui inserts between every call.
 # Without this, moveTo() at 30 fps would lag badly.
@@ -74,11 +74,14 @@ def _init_volume():
 # ---------------------------------------------------------------------------
 
 def fire_action(gesture: str) -> None:
-    """
-    Dispatch the one-shot Windows action mapped to `gesture`.
-    Called by recognizer.py exactly once per confirmation.
-    """
+    """Dispatch the static gesture action. Called once per hold-to-confirm."""
     action = GESTURE_ACTIONS.get(gesture, "none")
+    _dispatch(action)
+
+
+def fire_dynamic_action(gesture: str) -> None:
+    """Dispatch the dynamic gesture action. Called once per LSTM confirmation."""
+    action = DYNAMIC_GESTURE_ACTIONS.get(gesture, "none")
     _dispatch(action)
 
 
@@ -132,6 +135,22 @@ def _dispatch(action: str) -> None:
     elif action == "cursor_move":
         # cursor_move is continuous — handled in update_continuous(), not here.
         pass
+
+    elif action == "prev_track":
+        pyautogui.press("prevtrack")
+        print("  → previous track")
+
+    elif action == "next_track":
+        pyautogui.press("nexttrack")
+        print("  → next track")
+
+    elif action == "open_settings":
+        pyautogui.hotkey("win", "i")
+        print("  → Windows Settings (Win+I)")
+
+    elif action == "show_desktop":
+        pyautogui.hotkey("win", "d")
+        print("  → show desktop (Win+D)")
 
     else:
         print(f"  [controller] Unknown action: {action!r}")
