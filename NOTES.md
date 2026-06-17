@@ -279,3 +279,157 @@ gesture. This API is Windows-only and will not work on Linux or macOS.
 works with any application that registers the global media key handler
 (Spotify, browsers, VLC, Windows Media Player). It does not target a specific
 app — it uses the OS-level media key routing.
+
+---
+
+## Phase 6 — LSTM dynamic gesture classifier
+
+### Why LSTM for dynamic gestures?
+
+Static gestures are characterised by a single pose — the shape of the hand at
+one instant. Dynamic gestures are characterised by *motion over time*: a swipe
+is a trajectory, not a snapshot. This rules out classifiers that treat each
+frame independently (KNN, MLP): they have no memory of where the hand was one
+second ago.
+
+An LSTM (Long Short-Term Memory) is a recurrent network that maintains a hidden
+state across time steps, allowing it to learn temporal dependencies. Given the
+sequence (frame₁, frame₂, …, frame₃₀), the LSTM can learn that "rapid
+left-to-right displacement of the wrist over 30 frames" maps to `swipe_right`,
+regardless of starting position.
+
+### Why not a Transformer or 1D-CNN?
+
+For 30 time steps and 267 training sequences, a Transformer would be
+over-parameterised and require more data to outperform an LSTM. A 1D-CNN
+would work but loses the sequential inductive bias — the convolution kernel
+sees fixed-size windows rather than arbitrarily long dependencies. LSTM is the
+appropriate middle ground: it's a proven temporal model, is simple to implement
+in PyTorch, and training data is scarce.
+
+### Architecture rationale: 42 → LSTM(64) → Dropout(0.3) → Linear(64, 5)
+
+Input shape: `(batch, 30, 42)` — 30 frames, 42 features each.
+
+- **LSTM(hidden=64, 1 layer, batch_first=True)**: a single LSTM layer with 64
+  hidden units. Only the final hidden state `h_n[-1]` is passed to the
+  classifier head; intermediate states are discarded. This is equivalent to
+  "read the whole sequence, then classify it" — appropriate because the gesture
+  label is determined by the full trajectory, not any prefix.
+- **Dropout(0.3)** on the final hidden state before the linear layer — the
+  same regularisation strategy as the MLP, applied at the same rate.
+- **Linear(64, 5)**: one output per class; CrossEntropyLoss applies softmax
+  internally. No output activation needed.
+
+Total trainable parameters: ~27k. Compact enough to fit a 267-sample dataset
+without severe overfitting.
+
+### Why no StandardScaler?
+
+The MLP uses a StandardScaler because its input is a raw 42-float vector where
+the 42 features have heterogeneous scales. The LSTM input is the same 42-float
+vector, but `features.py` already normalises it (wrist at origin, divided by
+hand size) so all coordinates are in a consistent range across sessions and
+hands. Adding a StandardScaler on top would re-scale features that are already
+on a comparable scale and add a possible source of train/test leakage.
+
+### Sequence collection design
+
+Each sample is a fixed-length window of `SEQUENCE_LENGTH=30` frames (~1 s at
+30 fps). Fixed-length inputs simplify batching and allow the LSTM to be applied
+as a sliding window during inference.
+
+The collector records zero vectors when no hand is detected mid-sequence. This
+prevents collection from hanging on missed detections and teaches the model to
+handle partial occlusion at the cost of slightly noisy samples. The proportion
+of zeros should be small for a cooperative user; if the environment causes
+frequent misses, collecting with a higher MediaPipe confidence threshold is
+preferable to collecting many noisy samples.
+
+**Samples collected per class:**
+
+| Class | N |
+|-------|---|
+| neutral | 40 |
+| swipe_left | 65 |
+| swipe_right | 57 |
+| circle | 54 |
+| wave | 51 |
+| **total** | **267** |
+
+### Sliding window vs. hold-to-confirm
+
+Static mode uses hold-to-confirm: the prediction must match for 15 consecutive
+frames before firing. This works because a static gesture is *maintained* — the
+same label repeats naturally while the hand is held still.
+
+Dynamic mode uses a **sliding deque of fixed length**: every frame, the oldest
+entry is dropped and the current frame is appended. When the deque is full, a
+single LSTM inference fires on the whole 30-frame window. This is appropriate
+because the gesture is defined by a *sequence*, not a repeated instant — it
+begins and ends within the window.
+
+Consequence: in dynamic mode the very first LSTM prediction happens at frame 30
+and every single frame thereafter. The cooldown (20 frames) prevents
+retriggering without requiring the user to wait for the buffer to refill.
+
+### Training dynamics (observed)
+
+Split: 181 train | 32 val | 54 test (80/20 outer, 15% val from train set).
+
+| Epoch | Train loss | Train acc | Val loss | Val acc |
+|-------|-----------|-----------|----------|---------|
+| 1     | 1.55      | 30.4%     | 1.52     | 37.5%   |
+| 20    | 0.58      | 79.6%     | 0.73     | 65.6%   |
+| 40    | 0.19      | 96.7%     | 0.66     | 75.0%   |
+| 38    | —         | —         | —        | — *(best checkpoint)* |
+| 58    | —         | —         | —        | — *(early stop, patience=20)* |
+
+Training converged quickly (best at epoch 38) with clear overfitting in the
+later epochs (train loss → 0 while val loss plateaued ~0.66). Early stopping
+correctly pulled the best checkpoint before the train/val gap widened.
+
+### Results: LSTM (54-sample test set, 80/20 stratified split)
+
+**Test accuracy: 79.6%**
+
+| Class | Precision | Recall | F1 | n |
+|-------|-----------|--------|----|---|
+| neutral | 0.55 | 0.75 | 0.63 | 8 |
+| swipe_left | 1.00 | 0.77 | 0.87 | 13 |
+| swipe_right | 0.92 | 1.00 | 0.96 | 12 |
+| circle | 0.80 | 0.73 | 0.76 | 11 |
+| wave | 0.70 | 0.70 | 0.70 | 10 |
+| **macro avg** | **0.79** | **0.79** | **0.78** | 54 |
+
+**Strongest class: `swipe_right`** (F1=0.96) — horizontal displacement is the
+most distinctive signal in the feature space; the LSTM reliably maps it to the
+correct label.
+
+**Weakest class: `neutral`** (F1=0.63) — neutral is the hardest to classify
+because it is defined by the *absence* of motion rather than a distinctive
+trajectory. Only 40 neutral samples were collected (the fewest of any class),
+and neutral must cover a wide range of idle poses and small drifts. The model
+predicts `neutral` correctly 75% of the time (recall) but when it predicts
+`neutral` it is wrong 45% of the time (precision=0.55), meaning other slow-motion
+frames are misclassified as neutral. Collecting more diverse neutral samples is
+the most effective way to improve this.
+
+### Honest comparison note
+
+79.6% with 267 sequences over 5 dynamic gesture classes is a reasonable
+baseline, but lower than the static classifiers (94–95%) on the same feature
+space. This gap is expected:
+
+1. **Less data**: 267 sequences vs. 439 single-frame samples, but each sequence
+   requires deliberate motion, making collection slower. The effective training
+   set is 181 sequences.
+2. **Harder task**: classifying *trajectories* from a single-camera monocular
+   view is inherently more ambiguous than classifying *poses*.
+3. **Neutral underrepresentation**: with more balanced data (especially neutral),
+   accuracy would likely improve significantly.
+
+The LSTM result is still scientifically useful: it demonstrates that a minimal
+recurrent model can learn meaningful temporal patterns from under 200 training
+sequences, which is consistent with the literature on small-dataset LSTM
+applications.
