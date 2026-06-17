@@ -7,6 +7,10 @@ numpy==2.2.0
 scikit-learn==1.5.2
 matplotlib==3.9.2
 
+# Deep learning (MLP classifier)
+# Windows CPU-only install: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
+
 # Windows control
 pyautogui==0.9.54
 pycaw==20251023
