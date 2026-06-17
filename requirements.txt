@@ -1,0 +1,13 @@
+# Core vision pipeline
+mediapipe==0.10.35
+opencv-python==4.13.0.92
+numpy==2.2.0
+
+# Gesture classifier + evaluation
+scikit-learn==1.5.2
+matplotlib==3.9.2
+
+# Windows control
+pyautogui==0.9.54
+pycaw==20251023
+comtypes==1.4.1
