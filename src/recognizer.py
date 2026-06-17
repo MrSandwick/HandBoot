@@ -51,6 +51,7 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
 from src.config import (
+    CLASSIFIER,
     GESTURE_LABELS,
     HAND_CONNECTIONS,
     HOLD_FRAMES,
@@ -60,7 +61,53 @@ from src.config import (
 from src.features import normalize_landmarks
 
 CLASSIFIER_PATH = os.path.join("models", "classifier.pkl")
+MLP_PATH        = os.path.join("models", "mlp.pt")
+MLP_SCALER_PATH = os.path.join("models", "scaler.pkl")
+MLP_LABELS_PATH = os.path.join("models", "mlp_labels.pkl")
 NEUTRAL_GESTURE = "fist"
+
+
+def _load_classifier():
+    """Return a predict(vec: np.ndarray) -> str callable for the active CLASSIFIER."""
+    if CLASSIFIER == "knn":
+        if not os.path.exists(CLASSIFIER_PATH):
+            sys.exit(
+                f"ERROR: {CLASSIFIER_PATH} not found.\n"
+                "Run Phase 3 (python -m src.train) first."
+            )
+        pipeline = joblib.load(CLASSIFIER_PATH)
+        print(f"Loaded KNN from {CLASSIFIER_PATH}")
+        return lambda vec: pipeline.predict(vec.reshape(1, -1))[0]
+
+    if CLASSIFIER == "mlp":
+        import torch
+        from src.train_mlp import GestureNet
+        for path in (MLP_PATH, MLP_SCALER_PATH, MLP_LABELS_PATH):
+            if not os.path.exists(path):
+                sys.exit(
+                    f"ERROR: {path} not found.\n"
+                    "Run Phase 3b (python -m src.train_mlp) first."
+                )
+        scaler = joblib.load(MLP_SCALER_PATH)
+        labels = joblib.load(MLP_LABELS_PATH)
+        model  = GestureNet(n_features=42, n_classes=len(labels))
+        model.load_state_dict(torch.load(MLP_PATH, map_location="cpu", weights_only=True))
+        model.eval()
+        print(f"Loaded MLP from {MLP_PATH}")
+
+        def _predict(vec):
+            import numpy as np
+            x = scaler.transform(vec.reshape(1, -1)).astype(np.float32)
+            with torch.no_grad():
+                logits = model(torch.from_numpy(x))
+            return labels[logits.argmax(1).item()]
+
+        return _predict
+
+    sys.exit(
+        f"ERROR: unknown CLASSIFIER '{CLASSIFIER}' in config.py. "
+        "Use 'knn' or 'mlp'."
+    )
 
 
 def _download_model():
@@ -132,14 +179,7 @@ def _draw_hud(frame, instant_label, hold_window, confirmed_label, confirmed_unti
 def main():
     _download_model()
 
-    if not os.path.exists(CLASSIFIER_PATH):
-        sys.exit(
-            f"ERROR: {CLASSIFIER_PATH} not found.\n"
-            "Run Phase 3 (python -m src.train) first."
-        )
-
-    pipeline = joblib.load(CLASSIFIER_PATH)
-    print(f"Loaded classifier from {CLASSIFIER_PATH}")
+    predict_fn = _load_classifier()
 
     # Lazily import controller so Phase 4 works even before Phase 5 is written.
     # If controller.py doesn't exist yet, actions are printed to the terminal instead.
@@ -195,7 +235,7 @@ def main():
 
                 vec = normalize_landmarks(raw_landmarks)
                 if vec is not None:
-                    instant_label = pipeline.predict(vec.reshape(1, -1))[0]
+                    instant_label = predict_fn(vec)
 
             # Continuous actions (cursor tracking) run every frame regardless
             # of whether the gesture has been "confirmed" yet.

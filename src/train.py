@@ -42,7 +42,6 @@ halves. Without it, a gesture with few samples might end up entirely in the
 training set, making evaluation impossible for that class.
 """
 
-import csv
 import os
 import sys
 
@@ -50,12 +49,12 @@ import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import ConfusionMatrixDisplay, classification_report
-from sklearn.model_selection import train_test_split
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.config import GESTURE_LABELS
+from src.data import load_dataset, make_split
 
 DATA_PATH = os.path.join("data", "gestures.csv")
 MODEL_OUT = os.path.join("models", "classifier.pkl")
@@ -68,29 +67,6 @@ DISTANCE_METRIC = "euclidean"
 # Minimum samples per gesture before we'll attempt training.
 # KNN with K=5 needs at least K+1 samples in the training split per class.
 MIN_SAMPLES_PER_CLASS = 10
-
-
-def _load_data():
-    """Read gestures.csv → (X: float32 array, y: string array)."""
-    if not os.path.exists(DATA_PATH):
-        sys.exit(
-            f"ERROR: {DATA_PATH} not found.\n"
-            "Run Phase 2 (python -m src.collector) to collect training data first."
-        )
-
-    labels, rows = [], []
-    with open(DATA_PATH, newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            labels.append(row["label"])
-            rows.append([float(row[f"f{i}"]) for i in range(42)])
-
-    if len(rows) == 0:
-        sys.exit(f"ERROR: {DATA_PATH} is empty. Collect some samples first.")
-
-    X = np.array(rows, dtype=np.float32)
-    y = np.array(labels)
-    return X, y
 
 
 def _check_class_counts(y):
@@ -113,17 +89,12 @@ def _check_class_counts(y):
 
 def main():
     # ------------------------------------------------------------------ load
-    X, y = _load_data()
+    X, y = load_dataset(DATA_PATH)
     print(f"Loaded {len(X)} total samples from {DATA_PATH}\n")
     _check_class_counts(y)
 
     # --------------------------------------------------------- train/test split
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y,
-        test_size=0.2,
-        random_state=42,  # fixed seed → reproducible split for your report
-        stratify=y,
-    )
+    X_train, X_test, y_train, y_test = make_split(X, y)
     print(f"Split: {len(X_train)} train  |  {len(X_test)} test\n")
 
     # --------------------------------------------------------------- pipeline
