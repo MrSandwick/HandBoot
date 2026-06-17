@@ -25,7 +25,9 @@ Webcam frame
     ▼
 ┌─────────────────────────────────────────────────────┐
 │  Layer 2 — Gesture Classifier  (trained by us)      │
-│  KNN (K=5) inside a scikit-learn Pipeline           │
+│  KNN  : K=5, StandardScaler, scikit-learn Pipeline  │
+│  MLP  : 42→64→32→7, ReLU, Dropout(0.3), PyTorch    │
+│  Switch: CLASSIFIER in config.py                    │
 │  Input: 42 floats   Output: gesture label string    │
 └─────────────────────────────────────────────────────┘
     │
@@ -46,24 +48,33 @@ evaluate it.
 ```
 HandBoot/
 ├── src/
-│   ├── config.py       Central config: gesture labels, hold threshold,
-│   │                   gesture→action map, shared constants.
-│   ├── features.py     Landmark normalization: translate + scale → 42-float vector.
-│   ├── landmarks.py    Phase 1: live webcam feed with skeleton overlay.
-│   ├── collector.py    Phase 2: interactive data collection → data/gestures.csv.
-│   ├── train.py        Phase 3: train KNN classifier, evaluate, save model.
-│   ├── recognizer.py   Phase 4/5: real-time recognition + Windows actions.
-│   └── controller.py   Phase 5: Windows action dispatcher (pyautogui + pycaw).
+│   ├── config.py        Central config: gesture labels, hold threshold,
+│   │                    gesture→action map, CLASSIFIER switch.
+│   ├── data.py          Shared CSV loader + stratified split (used by both
+│   │                    train.py and train_mlp.py for identical partitions).
+│   ├── features.py      Landmark normalization: translate + scale → 42-float vector.
+│   ├── landmarks.py     Phase 1: live webcam feed with skeleton overlay.
+│   ├── collector.py     Phase 2: interactive data collection → data/gestures.csv.
+│   ├── train.py         Phase 3a: train KNN classifier, evaluate, save model.
+│   ├── train_mlp.py     Phase 3b: train MLP classifier, save model + scaler + labels.
+│   ├── compare.py       Phase 3c: KNN vs MLP side-by-side evaluation table.
+│   ├── recognizer.py    Phase 4/5: real-time recognition + Windows actions.
+│   └── controller.py    Phase 5: Windows action dispatcher (pyautogui + pycaw).
 ├── data/
-│   └── gestures.csv    Collected training samples (label + 42 floats per row).
+│   └── gestures.csv     Collected training samples (label + 42 floats per row).
 ├── models/
 │   ├── hand_landmarker.task   MediaPipe model file (auto-downloaded on first run).
-│   └── classifier.pkl         Trained KNN pipeline (written by train.py).
+│   ├── classifier.pkl         Trained KNN pipeline (written by train.py).
+│   ├── mlp.pt                 MLP state_dict checkpoint (written by train_mlp.py).
+│   ├── scaler.pkl             StandardScaler fit on MLP training split.
+│   └── mlp_labels.pkl         Gesture label list (index → string) for MLP output.
 ├── outputs/
-│   └── confusion_matrix.png   Evaluation figure (written by train.py).
+│   ├── confusion_matrix.png       KNN evaluation figure.
+│   ├── mlp_confusion_matrix.png   MLP evaluation figure.
+│   └── mlp_training_curves.png    Train/val loss and accuracy vs epoch.
 ├── requirements.txt
-├── README.md           This file.
-└── NOTES.md            Design decisions and tradeoffs (use for your writeup).
+├── README.md            This file.
+└── NOTES.md             Design decisions and tradeoffs (use for your writeup).
 ```
 
 ---
@@ -149,6 +160,43 @@ and re-run — the Pipeline structure means it's a one-line change.
 
 ---
 
+### Phase 3b — Train the MLP classifier
+
+```powershell
+python -m src.train_mlp
+```
+
+1. Loads `data/gestures.csv` via `src/data.py` — **identical split** to the KNN.
+2. Carves a 15% validation slice from the training set for early stopping.
+3. Fits a `StandardScaler` on the training set only; applies it to val and test.
+4. Trains a small MLP: **42 → 64 → 32 → 7**, ReLU activations, Dropout(0.3).
+5. Prints per-class accuracy, precision, recall, and F1 for the best checkpoint.
+6. Saves `outputs/mlp_training_curves.png` (train/val loss and accuracy vs epoch).
+7. Saves the checkpoint, scaler, and label list to `models/`.
+
+Runs on **CPU by default** (CUDA used automatically if available). Training
+typically converges in under 100 epochs on ~400 samples.
+
+> **Windows install note:** PyTorch is not on the default PyPI index.
+> Install the CPU wheel once with:
+> ```powershell
+> pip install torch --index-url https://download.pytorch.org/whl/cpu
+> ```
+
+---
+
+### Phase 3c — Compare KNN vs MLP
+
+```powershell
+python -m src.compare
+```
+
+Loads both trained models and evaluates them on the **same test set**.
+Prints a side-by-side table of overall accuracy and per-class
+precision / recall / F1, then saves `outputs/mlp_confusion_matrix.png`.
+
+---
+
 ### Phase 4 / 5 — Real-time recognition + Windows control
 
 ```powershell
@@ -189,6 +237,7 @@ script. No other file needs to change.
 
 | Constant | File | Effect |
 |----------|------|--------|
+| `CLASSIFIER` | `config.py` | `"knn"` or `"mlp"` — selects which trained model the recognizer loads. |
 | `HOLD_FRAMES` | `config.py` | Frames required to confirm a gesture. Higher = fewer false triggers, slower response. |
 | `GESTURE_ACTIONS` | `config.py` | Gesture → action mapping. Change a value to remap. |
 | `GESTURE_LABELS` | `config.py` | Add a name here, collect samples, retrain. |
@@ -235,3 +284,4 @@ script. No other file needs to change.
 | `pycaw` | Windows volume control via WASAPI/COM |
 | `comtypes` | COM interop required by pycaw |
 | `joblib` | Model serialisation (save/load `.pkl`) |
+| `torch` | MLP training and inference (CPU-only wheel recommended on Windows) |
