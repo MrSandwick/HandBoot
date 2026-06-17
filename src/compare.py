@@ -1,15 +1,6 @@
-"""
-KNN vs MLP side-by-side comparison on the same held-out test set.
-
-Run: python -m src.compare
-
-Both models must be trained first:
-  python -m src.train      # KNN → models/classifier.pkl
-  python -m src.train_mlp  # MLP → models/mlp.pt + scaler + labels
-
-Prints overall accuracy and per-class precision/recall/F1 for both models,
-then saves outputs/mlp_confusion_matrix.png.
-"""
+# KNN vs MLP side-by-side comparison on the same held-out test set.
+# Both models must be trained first (src.train and src.train_mlp).
+# Prints accuracy/F1 for both and saves outputs/mlp_confusion_matrix.png.
 
 import os
 import sys
@@ -24,7 +15,6 @@ from src.config import GESTURE_LABELS
 from src.data import DATA_PATH, load_dataset, make_split
 from src.train_mlp import GestureNet
 
-# ── Paths ─────────────────────────────────────────────────────────────────────
 KNN_PATH    = os.path.join("models", "classifier.pkl")
 MLP_PATH    = os.path.join("models", "mlp.pt")
 SCALER_PATH = os.path.join("models", "scaler.pkl")

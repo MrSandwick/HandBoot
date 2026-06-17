@@ -1,28 +1,6 @@
-"""
-Phase 1 — Webcam feed with MediaPipe hand skeleton overlay.
-
-Run this to verify the full vision pipeline is working end-to-end:
-  python -m src.landmarks
-
-What it does:
-  1. Downloads the hand landmarker model file on first run (once, ~5 MB).
-  2. Opens the default webcam with OpenCV.
-  3. Sends every frame through MediaPipe's HandLandmarker — a two-stage
-     pre-trained pipeline:
-       a) BlazePalm detector:    finds a bounding box around any palm.
-       b) BlazeLandmark model:   regresses 21 3D keypoints inside that box.
-     We treat both stages as a black box; they are the "feature extractor" layer.
-  4. Draws the 21-point skeleton on the frame and displays it live.
-  5. Press Q to quit.
-
-API note: MediaPipe 0.10.x replaced the old `mp.solutions.hands` interface
-with the Tasks API (`mediapipe.tasks.python.vision.HandLandmarker`). The new
-API requires a downloaded model file and uses VIDEO running mode for webcam
-streams. The landmark data structure is otherwise the same: 21 NormalizedLandmark
-objects with .x, .y, .z each in [0, 1] relative to image dimensions.
-
-Windows note: the OpenCV window must be focused for Q to register. Click it.
-"""
+# Phase 1 — Webcam feed with MediaPipe hand skeleton overlay.
+# Downloads the landmarker model on first run, then draws 21-point skeletons live.
+# Run: python -m src.landmarks   Press Q (in the video window) to quit.
 
 import os
 import time
@@ -36,8 +14,8 @@ from mediapipe.tasks.python import vision
 from src.config import HAND_CONNECTIONS, MODEL_PATH, MODEL_URL
 
 
+# Download the hand landmarker model if it isn't already present.
 def _download_model():
-    """Download the hand landmarker model if it isn't already present."""
     os.makedirs("models", exist_ok=True)
     if not os.path.exists(MODEL_PATH):
         print(f"Downloading hand landmarker model (~5 MB) → {MODEL_PATH}")
@@ -46,17 +24,9 @@ def _download_model():
         print("Download complete.")
 
 
+# Draw landmark dots and bone lines on frame in-place.
+# frame: BGR ndarray; landmarks: 21 NormalizedLandmark objects with .x .y in [0,1].
 def _draw_hand(frame, landmarks):
-    """
-    Draw landmark dots and bone lines on `frame` (in-place).
-
-    Parameters
-    ----------
-    frame : numpy.ndarray
-        BGR frame from OpenCV.
-    landmarks : list[NormalizedLandmark]
-        21-element list from result.hand_landmarks[i]; each has .x .y in [0,1].
-    """
     h, w = frame.shape[:2]
     # Convert normalized [0,1] coordinates to pixel positions
     pts = [(int(lm.x * w), int(lm.y * h)) for lm in landmarks]
@@ -72,10 +42,8 @@ def _draw_hand(frame, landmarks):
 def main():
     _download_model()
 
-    # --- Build the HandLandmarker ---
-    # VIDEO running mode: we call detect_for_video() once per frame with a
-    # monotonically increasing timestamp. The model uses the timestamp to
-    # apply temporal tracking between frames (faster than re-detecting each time).
+    # VIDEO running mode: detect_for_video() with a monotonically increasing timestamp.
+    # The model uses the timestamp for temporal tracking between frames.
     options = vision.HandLandmarkerOptions(
         base_options=mp_python.BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=vision.RunningMode.VIDEO,
@@ -85,7 +53,6 @@ def main():
         min_tracking_confidence=0.5,
     )
 
-    # --- Webcam setup ---
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise RuntimeError(

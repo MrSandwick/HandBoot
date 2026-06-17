@@ -1,22 +1,6 @@
-"""
-Train the LSTM dynamic-gesture classifier.
-
-Run: python -m src.train_lstm
-
-What it does:
-  1. Loads dynamic sequences via src.dynamic_data (identical split logic to MLP).
-  2. Carves a 15% validation slice from the training set for early stopping.
-  3. Trains: (batch, SEQUENCE_LENGTH, 42) → LSTM(hidden=64) → Dropout(0.3)
-             → Linear(64, n_classes), CrossEntropyLoss, Adam.
-  4. Checkpoints the best-validation-loss state; stops when val loss stalls.
-  5. Evaluates the best checkpoint on the held-out test set.
-  6. Saves models/lstm.pt and models/lstm_labels.pkl.
-  7. Saves outputs/lstm_training_curves.png and outputs/lstm_confusion_matrix.png.
-
-No StandardScaler is applied: features.py already normalises landmark vectors
-to a consistent scale (wrist at origin, hand-size divided out), so the raw
-feature values are already comparable across sessions and gestures.
-"""
+# Train the LSTM dynamic-gesture classifier.
+# Loads sequences via dynamic_data.py, trains with early stopping, evaluates,
+# and saves models/lstm.pt, labels, training curves, and confusion matrix.
 
 import os
 
@@ -32,13 +16,11 @@ from src.config import DYNAMIC_GESTURE_LABELS, SEQUENCE_LENGTH
 from src.data import make_split
 from src.dynamic_data import DYNAMIC_DATA_DIR, check_class_counts, load_dynamic_dataset
 
-# ── Output paths ──────────────────────────────────────────────────────────────
 LSTM_OUT   = os.path.join("models", "lstm.pt")
 LABELS_OUT = os.path.join("models", "lstm_labels.pkl")
 CURVES_OUT = os.path.join("outputs", "lstm_training_curves.png")
 CM_OUT     = os.path.join("outputs", "lstm_confusion_matrix.png")
 
-# ── Hyper-parameters ──────────────────────────────────────────────────────────
 INPUT_SIZE   = 42
 HIDDEN_SIZE  = 64
 NUM_LAYERS   = 1
@@ -55,7 +37,6 @@ torch.manual_seed(RANDOM_STATE)
 np.random.seed(RANDOM_STATE)
 
 
-# ── Model ─────────────────────────────────────────────────────────────────────
 class GestureLSTM(nn.Module):
     def __init__(self, input_size: int, hidden_size: int, n_classes: int,
                  num_layers: int = 1) -> None:
@@ -88,12 +69,10 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}\n")
 
-    # ── Load data ─────────────────────────────────────────────────────────────
     X, y_str = load_dynamic_dataset(DYNAMIC_DATA_DIR)
     print(f"Loaded {len(X)} sequences  shape {X.shape}\n")
     check_class_counts(y_str)
 
-    # ── Split (string labels first, encode after — same pattern as train_mlp) ─
     label_to_idx = {lbl: i for i, lbl in enumerate(DYNAMIC_GESTURE_LABELS)}
 
     X_trainval, X_test, y_tv_str, y_test_str = make_split(X, y_str)
@@ -108,7 +87,6 @@ def main() -> None:
     )
     print(f"Split: {len(X_train)} train  |  {len(X_val)} val  |  {len(X_test)} test\n")
 
-    # ── Build model ───────────────────────────────────────────────────────────
     n_classes = len(DYNAMIC_GESTURE_LABELS)
     model = GestureLSTM(INPUT_SIZE, HIDDEN_SIZE, n_classes, NUM_LAYERS).to(device)
     print(f"Architecture:\n{model}\n")
@@ -119,7 +97,6 @@ def main() -> None:
     train_loader = _make_loader(X_train, y_train, shuffle=True)
     val_loader   = _make_loader(X_val,   y_val,   shuffle=False)
 
-    # ── Training loop ─────────────────────────────────────────────────────────
     history: dict[str, list[float]] = {
         "train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []
     }
@@ -175,7 +152,6 @@ def main() -> None:
                       f"(best val loss at epoch {best_epoch}).")
                 break
 
-    # ── Test evaluation ───────────────────────────────────────────────────────
     model.load_state_dict(best_state)
     model.eval()
 
@@ -194,7 +170,6 @@ def main() -> None:
         zero_division=0,
     ))
 
-    # ── Save artifacts ────────────────────────────────────────────────────────
     os.makedirs("models",  exist_ok=True)
     os.makedirs("outputs", exist_ok=True)
 
@@ -203,7 +178,6 @@ def main() -> None:
     print(f"Model   → {LSTM_OUT}")
     print(f"Labels  → {LABELS_OUT}")
 
-    # ── Training curves ───────────────────────────────────────────────────────
     epochs_range = range(1, len(history["train_loss"]) + 1)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
 
@@ -226,7 +200,6 @@ def main() -> None:
     plt.close()
     print(f"Curves  → {CURVES_OUT}")
 
-    # ── Confusion matrix ──────────────────────────────────────────────────────
     fig, ax = plt.subplots(figsize=(7, 6))
     ConfusionMatrixDisplay.from_predictions(
         y_test_str_eval, y_pred_str,

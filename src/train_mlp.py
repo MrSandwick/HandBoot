@@ -1,18 +1,6 @@
-"""
-Phase 3b — Train the MLP gesture classifier.
-
-Run: python -m src.train_mlp
-
-What it does:
-  1. Loads and splits data via src.data — identical partition to the KNN.
-  2. Carves a 15% validation slice from the training set for early stopping.
-  3. Fits a StandardScaler on the training set only; applies it to val and test.
-  4. Trains: 42 → 64 → 32 → n_classes, ReLU, Dropout(0.3), CrossEntropyLoss, Adam.
-  5. Checkpoints the best-validation-loss state; stops when val loss stalls.
-  6. Evaluates the best checkpoint on the held-out test set.
-  7. Saves models/mlp.pt, models/scaler.pkl, models/mlp_labels.pkl.
-  8. Saves outputs/mlp_training_curves.png.
-"""
+# Phase 3b — Train the MLP gesture classifier (42→64→32→n_classes, ReLU, Dropout).
+# Loads data via data.py, trains with early stopping, evaluates on held-out test.
+# Saves models/mlp.pt, models/scaler.pkl, models/mlp_labels.pkl, and training curves.
 
 import os
 
@@ -28,13 +16,11 @@ from sklearn.preprocessing import StandardScaler
 from src.config import GESTURE_LABELS
 from src.data import DATA_PATH, load_dataset, make_split
 
-# ── Output paths ──────────────────────────────────────────────────────────────
 MLP_OUT    = os.path.join("models", "mlp.pt")
 SCALER_OUT = os.path.join("models", "scaler.pkl")
 LABELS_OUT = os.path.join("models", "mlp_labels.pkl")
 CURVES_OUT = os.path.join("outputs", "mlp_training_curves.png")
 
-# ── Hyper-parameters ──────────────────────────────────────────────────────────
 HIDDEN_1      = 64
 HIDDEN_2      = 32
 DROPOUT       = 0.3
@@ -46,12 +32,10 @@ VAL_FRAC      = 0.15  # held out from the training set (not from the 20% test se
 BATCH_SIZE    = 32
 RANDOM_STATE  = 42
 
-# ── Reproducibility ───────────────────────────────────────────────────────────
 torch.manual_seed(RANDOM_STATE)
 np.random.seed(RANDOM_STATE)
 
 
-# ── Model ─────────────────────────────────────────────────────────────────────
 class GestureNet(nn.Module):
     def __init__(self, n_features: int, n_classes: int) -> None:
         super().__init__()
@@ -81,7 +65,6 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}\n")
 
-    # ── Data ──────────────────────────────────────────────────────────────────
     X, y_str = load_dataset(DATA_PATH)
     print(f"Loaded {len(X)} samples\n")
 
@@ -102,13 +85,12 @@ def main() -> None:
     )
     print(f"Split: {len(X_train)} train  |  {len(X_val)} val  |  {len(X_test)} test\n")
 
-    # ── Scaling (fit on train only) ────────────────────────────────────────────
+    # Fit scaler on train only to prevent data leakage.
     scaler = StandardScaler()
     X_train = scaler.fit_transform(X_train)
     X_val   = scaler.transform(X_val)
     X_test  = scaler.transform(X_test)
 
-    # ── Model, optimiser, loss ────────────────────────────────────────────────
     n_classes = len(GESTURE_LABELS)
     model = GestureNet(n_features=42, n_classes=n_classes).to(device)
     print(f"Architecture:\n{model}\n")
@@ -121,7 +103,6 @@ def main() -> None:
     train_loader = _make_loader(X_train, y_train, shuffle=True)
     val_loader   = _make_loader(X_val,   y_val,   shuffle=False)
 
-    # ── Training loop ─────────────────────────────────────────────────────────
     history: dict[str, list[float]] = {
         "train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []
     }
@@ -187,7 +168,6 @@ def main() -> None:
                 )
                 break
 
-    # ── Test evaluation (best checkpoint) ─────────────────────────────────────
     model.load_state_dict(best_state)
     model.eval()
 
@@ -203,7 +183,6 @@ def main() -> None:
     print("Per-class report (precision / recall / F1):")
     print(classification_report(y_test_str, y_pred_str, labels=GESTURE_LABELS, zero_division=0))
 
-    # ── Save artifacts ────────────────────────────────────────────────────────
     os.makedirs("models",  exist_ok=True)
     os.makedirs("outputs", exist_ok=True)
 
@@ -214,7 +193,6 @@ def main() -> None:
     print(f"Scaler    → {SCALER_OUT}")
     print(f"Labels    → {LABELS_OUT}")
 
-    # ── Training curves ───────────────────────────────────────────────────────
     epochs = range(1, len(history["train_loss"]) + 1)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
 

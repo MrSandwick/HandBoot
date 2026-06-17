@@ -1,33 +1,6 @@
-"""
-Phase 5 — Windows action dispatcher.
-
-This module is the only place that knows about Windows-specific APIs.
-Everything else (recognizer, config) stays platform-neutral.
-
-Two entry points called by recognizer.py:
-
-  fire_action(gesture)
-      Called ONCE when a gesture is confirmed (hold threshold met).
-      Used for discrete one-shot actions: play/pause, click, Alt+Tab, volume.
-
-  update_continuous(gesture, raw_landmarks)
-      Called EVERY FRAME with the current instant prediction and the raw
-      (un-normalized) MediaPipe landmarks.
-      Used for continuous actions: cursor movement tracks the index fingertip
-      position in real time, before and after confirmation.
-
-To remap a gesture: change GESTURE_ACTIONS in config.py.
-To add a new action: add an elif branch to _dispatch() below.
-
-WINDOWS-SPECIFIC NOTES
------------------------
-- pycaw uses the Windows COM / WASAPI audio API. It will not run on Linux/macOS.
-- pyautogui FAILSAFE is left enabled (default): moving the physical mouse to
-  the absolute top-left corner (0, 0) of the screen raises FailSafeException
-  and stops the app. This is intentional — it's your emergency stop.
-- pyautogui.PAUSE is set to 0 so cursor movement isn't throttled by the
-  default 0.1 s inter-call delay.
-"""
+# Phase 5 — Windows action dispatcher called by recognizer.py.
+# fire_action/fire_dynamic_action dispatch confirmed gestures; update_continuous
+# runs every frame for cursor movement.
 
 import pyautogui
 
@@ -45,8 +18,7 @@ VOLUME_STEP = 0.05
 # (move hand right → cursor goes right on screen).
 MIRROR_CURSOR = True
 
-# --- Volume interface (lazy-loaded to avoid crashing if comtypes/pycaw
-#     have a compatibility issue with the current Python version) ------------
+# Volume interface — lazy-loaded to avoid crashing if comtypes/pycaw is incompatible.
 _vol = None
 _volume_available = False
 
@@ -71,40 +43,26 @@ def _init_volume():
     return _volume_available
 
 
-# ---------------------------------------------------------------------------
-
+# Dispatch the static gesture action. Called once per hold-to-confirm.
 def fire_action(gesture: str) -> None:
-    """Dispatch the static gesture action. Called once per hold-to-confirm."""
     action = GESTURE_ACTIONS.get(gesture, "none")
     _dispatch(action)
 
 
+# Dispatch the dynamic gesture action. Called once per LSTM confirmation.
 def fire_dynamic_action(gesture: str) -> None:
-    """Dispatch the dynamic gesture action. Called once per LSTM confirmation."""
     action = DYNAMIC_GESTURE_ACTIONS.get(gesture, "none")
     _dispatch(action)
 
 
+# Called every frame for gestures needing per-frame updates (cursor_move).
+# gesture: instant per-frame prediction; raw_landmarks: None when no hand.
 def update_continuous(gesture: str, raw_landmarks) -> None:
-    """
-    Called every frame. Handles gestures that need per-frame updates.
-    Currently only cursor_move (index_up) uses this path.
-
-    Parameters
-    ----------
-    gesture : str
-        The current instant (per-frame) prediction — NOT the confirmed label.
-    raw_landmarks : list[NormalizedLandmark] | None
-        The raw MediaPipe landmarks for this frame (x, y in 0–1 screen space).
-        None when no hand is detected.
-    """
     if GESTURE_ACTIONS.get(gesture) == "cursor_move" and raw_landmarks is not None:
         _move_cursor(raw_landmarks)
 
 
-# ---------------------------------------------------------------------------
 # Private helpers
-# ---------------------------------------------------------------------------
 
 def _dispatch(action: str) -> None:
     if action == "none":
@@ -167,14 +125,9 @@ def _adjust_volume(delta: float) -> None:
     print(f"  → volume {direction} ({new_vol:.0%})")
 
 
+# Map index fingertip (landmark 8) to screen pixels and move cursor there.
+# Flips x when MIRROR_CURSOR is True so hand-right = cursor-right.
 def _move_cursor(landmarks) -> None:
-    """
-    Map the index fingertip (landmark 8) to screen coordinates and move there.
-
-    Landmarks have x, y in [0, 1] relative to the frame dimensions.
-    We map directly to screen pixels. If MIRROR_CURSOR is True, we flip x
-    so that moving your hand right moves the cursor right (natural feel).
-    """
     tip = landmarks[8]   # index fingertip
     screen_w, screen_h = pyautogui.size()
 

@@ -1,46 +1,6 @@
-"""
-Phase 3 — Train the gesture classifier and evaluate it.
-
-Run: python -m src.train
-
-What it does:
-  1. Loads data/gestures.csv (produced by collector.py).
-  2. Splits the data 80/20 train/test with stratification.
-  3. Trains a KNN classifier inside a scikit-learn Pipeline.
-  4. Prints per-class accuracy, precision, recall, and F1.
-  5. Saves a confusion matrix figure to outputs/confusion_matrix.png.
-  6. Saves the trained pipeline to models/classifier.pkl.
-
-WHY KNN?
---------
-K-Nearest Neighbors is the most interpretable classifier for this problem.
-At prediction time it literally finds the K training samples whose feature
-vectors are closest (in Euclidean distance) to the new sample and takes a
-majority vote. There is no black-box transform — you can always ask "which
-stored examples did this prediction come from?" That makes it easy to defend
-in a presentation and easy to debug (wrong prediction → look at the neighbors).
-
-KNN has no training phase (it memorises the data), so it's fast to iterate:
-collect more samples, re-run this script, done.
-
-WHY StandardScaler INSIDE THE PIPELINE?
-----------------------------------------
-Our feature vector is already position- and scale-invariant (from features.py),
-but individual features still span different value ranges depending on the
-gesture. StandardScaler shifts each feature to zero mean and unit variance,
-which puts all 42 dimensions on the same footing for KNN's Euclidean distance.
-Without scaling, a feature with larger variance would dominate the distance
-calculation unfairly.
-
-Wrapping it in a Pipeline ensures the scaler is fit ONLY on the training set
-and then applied to the test set — preventing data leakage.
-
-WHY STRATIFIED SPLIT?
-----------------------
-train_test_split with stratify=y preserves the class proportions in both
-halves. Without it, a gesture with few samples might end up entirely in the
-training set, making evaluation impossible for that class.
-"""
+# Phase 3 — Train the KNN gesture classifier.
+# Loads data via data.py, fits a StandardScaler+KNN pipeline, evaluates it,
+# and saves models/classifier.pkl and outputs/confusion_matrix.png.
 
 import os
 import sys
@@ -69,8 +29,8 @@ DISTANCE_METRIC = "euclidean"
 MIN_SAMPLES_PER_CLASS = 10
 
 
+# Warn and exit if any class has too few samples to train reliably.
 def _check_class_counts(y):
-    """Warn and exit if any class has too few samples to train reliably."""
     counts = {label: int((y == label).sum()) for label in GESTURE_LABELS}
     print("Samples per gesture:")
     for label in GESTURE_LABELS:
@@ -88,16 +48,13 @@ def _check_class_counts(y):
 
 
 def main():
-    # ------------------------------------------------------------------ load
     X, y = load_dataset(DATA_PATH)
     print(f"Loaded {len(X)} total samples from {DATA_PATH}\n")
     _check_class_counts(y)
 
-    # --------------------------------------------------------- train/test split
     X_train, X_test, y_train, y_test = make_split(X, y)
     print(f"Split: {len(X_train)} train  |  {len(X_test)} test\n")
 
-    # --------------------------------------------------------------- pipeline
     pipeline = Pipeline([
         ("scaler", StandardScaler()),
         ("clf", KNeighborsClassifier(n_neighbors=K_NEIGHBORS, metric=DISTANCE_METRIC)),
@@ -105,7 +62,6 @@ def main():
 
     pipeline.fit(X_train, y_train)
 
-    # ------------------------------------------------------------- evaluation
     y_pred = pipeline.predict(X_test)
     accuracy = float((y_pred == y_test).mean())
 
@@ -119,7 +75,6 @@ def main():
         )
     )
 
-    # -------------------------------------------------------- confusion matrix
     os.makedirs("outputs", exist_ok=True)
     fig, ax = plt.subplots(figsize=(8, 7))
     disp = ConfusionMatrixDisplay.from_predictions(
@@ -138,7 +93,6 @@ def main():
     plt.close()
     print(f"Confusion matrix → {CM_OUT}")
 
-    # -------------------------------------------------------------- save model
     os.makedirs("models", exist_ok=True)
     joblib.dump(pipeline, MODEL_OUT)
     print(f"Model saved  → {MODEL_OUT}")

@@ -1,60 +1,14 @@
-"""
-Feature extraction: raw MediaPipe landmarks → normalized 42-float vector.
-
-WHY NORMALIZE?
---------------
-MediaPipe gives you (x, y, z) in screen-relative coordinates (0.0–1.0).
-A "thumbs up" at the top-left of the frame and a "thumbs up" at the
-bottom-right are the same gesture, but their raw coordinates look completely
-different. A classifier trained on raw coordinates would fail the moment
-your hand moves. Normalization solves this with two operations:
-
-  1. Translate  — subtract the wrist (landmark 0) from every point.
-                  After this, the wrist is always at (0, 0) regardless
-                  of where on screen the hand sits.
-
-  2. Scale      — divide by the wrist-to-middle-MCP distance (landmark 9).
-                  That distance grows when your hand is close to the camera
-                  and shrinks when it's far away. Dividing removes that
-                  scaling effect, so the same gesture at different distances
-                  maps to the same numbers.
-
-WHY DROP Z?
------------
-MediaPipe estimates depth (z) from a single RGB image. It's a rough relative
-guess, not a true depth measurement, and it's noisy. For static hand-pose
-classification two coordinates per joint are reliable enough — the shape
-of a gesture is mostly captured by the relative positions of joints in 2D.
-Dropping z keeps the feature vector simple: 21 joints × 2 coords = 42 floats.
-
-LANDMARK INDEX REFERENCE (useful when debugging):
-  0  = Wrist
-  4  = Thumb tip
-  8  = Index tip
-  9  = Middle MCP  ← used as scale reference
-  12 = Middle tip
-  16 = Ring tip
-  20 = Pinky tip
-"""
+# Feature extraction: raw MediaPipe landmarks → normalized 42-float vector.
+# Translates to wrist origin and scales by wrist-to-middle-MCP distance (landmark 9).
+# Drops z (noisy single-image depth estimate); 21 joints × 2 coords = 42 floats.
 
 import numpy as np
 
 
+# landmarks: 21 NormalizedLandmark objects (.x, .y, .z in [0,1]).
+# Returns float32 array shape (42,) — wrist-centered, scale-normalized.
+# Returns None if the hand is too small (degenerate detection).
 def normalize_landmarks(landmarks):
-    """
-    Parameters
-    ----------
-    landmarks : list[NormalizedLandmark]
-        One element of result.hand_landmarks from the MediaPipe Tasks API.
-        Contains 21 NormalizedLandmark objects, each with .x, .y, .z
-        (all 0.0–1.0 normalized to image dimensions by MediaPipe).
-
-    Returns
-    -------
-    numpy.ndarray, shape (42,), dtype float32
-        Normalized feature vector ready to feed into a classifier.
-        Returns None if the scale reference is degenerate (hand too small).
-    """
     # Build (21, 2) array — x and y only
     pts = np.array([[lm.x, lm.y] for lm in landmarks], dtype=np.float32)
 

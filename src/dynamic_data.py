@@ -1,10 +1,5 @@
-"""
-Dynamic gesture dataset loader.
-
-Shared by train_lstm.py and any future dynamic-gesture scripts.
-Reuses make_split from data.py so the train/test partition logic
-stays in one place.
-"""
+# Dynamic gesture dataset loader — shared by train_lstm.py.
+# Reuses make_split from data.py for consistent train/test partitioning.
 
 import os
 import sys
@@ -17,15 +12,9 @@ from src.data import make_split  # stratified 80/20 split, random_state=42
 DYNAMIC_DATA_DIR = os.path.join("data", "dynamic")
 
 
+# Load all .npy sequence files from data_dir/<label>/*.npy.
+# Returns X (N, SEQUENCE_LENGTH, 42) float32 and y (N,) str.
 def load_dynamic_dataset(data_dir: str = DYNAMIC_DATA_DIR):
-    """
-    Load all .npy sequence files from data_dir/<label>/*.npy.
-
-    Returns
-    -------
-    X : np.ndarray, shape (N, SEQUENCE_LENGTH, 42), float32
-    y : np.ndarray, shape (N,), str
-    """
     samples: list[np.ndarray] = []
     labels: list[str] = []
 
@@ -55,8 +44,8 @@ def load_dynamic_dataset(data_dir: str = DYNAMIC_DATA_DIR):
     return X, y
 
 
+# Print per-class counts and exit if any class is too sparse to split.
 def check_class_counts(y: np.ndarray, min_samples: int = 5) -> None:
-    """Print per-class counts and exit if any class is too sparse to split."""
     print("Dynamic samples per gesture:")
     counts = {lbl: int((y == lbl).sum()) for lbl in DYNAMIC_GESTURE_LABELS}
     for lbl in DYNAMIC_GESTURE_LABELS:

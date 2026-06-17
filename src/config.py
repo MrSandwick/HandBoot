@@ -1,28 +1,17 @@
-"""
-Central configuration — imported by every other module.
-
-To add a new gesture:
-  1. Append its name to GESTURE_LABELS.
-  2. Add an entry to GESTURE_ACTIONS.
-  3. Collect training samples with collector.py and retrain.
-  Nothing else needs to change.
-"""
+# Central configuration — imported by every other module.
+# To add a gesture: append to GESTURE_LABELS, add to GESTURE_ACTIONS, retrain.
 
 import os
 
-# ---------------------------------------------------------------------------
 # MediaPipe model
-# ---------------------------------------------------------------------------
 MODEL_PATH = os.path.join("models", "hand_landmarker.task")
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
     "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 )
 
-# ---------------------------------------------------------------------------
 # Hand skeleton — which landmark indices connect as "bones".
 # Shared by landmarks.py, collector.py, and recognizer.py.
-# ---------------------------------------------------------------------------
 HAND_CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (3, 4),            # thumb
     (0, 5), (5, 6), (6, 7), (7, 8),            # index finger
@@ -32,11 +21,8 @@ HAND_CONNECTIONS = [
     (0, 17),                                    # palm outer edge
 ]
 
-# ---------------------------------------------------------------------------
-# Gesture labels
-# Order matters: number keys 1–N in the collector map to this list in order.
+# Gesture labels — number keys 1–N in the collector map to this list in order.
 # "fist" is index 0 / key 1 and is the neutral (do-nothing) resting state.
-# ---------------------------------------------------------------------------
 GESTURE_LABELS = [
     "fist",        # neutral resting state — no action
     "open_palm",   # play / pause media
@@ -47,25 +33,14 @@ GESTURE_LABELS = [
     "peace",       # Alt+Tab (switch app)
 ]
 
-# ---------------------------------------------------------------------------
-# Hold-to-confirm threshold
-# An action fires only after this many consecutive frames predict the same
-# non-neutral gesture. At ~30 fps, 15 frames ≈ 0.5 seconds.
-# Increase to reduce false triggers; decrease for faster response.
-# ---------------------------------------------------------------------------
+# Frames of consecutive agreement needed before confirming a gesture.
+# At ~30 fps, 15 frames ≈ 0.5 seconds. Increase to reduce false triggers.
 HOLD_FRAMES = 15
 
-# ---------------------------------------------------------------------------
-# Gesture → Windows action mapping (used by controller.py in Phase 5)
-# Values are string tags that controller.py dispatches on.
-# Remapping a gesture = changing one value here.
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 # Active classifier — switch between "knn" and "mlp".
-# Recognizer loads the corresponding saved model from models/.
-# ---------------------------------------------------------------------------
 CLASSIFIER = "mlp"
 
+# Gesture → Windows action mapping; values are string tags controller.py dispatches on.
 GESTURE_ACTIONS = {
     "fist":       "none",
     "open_palm":  "media_play_pause",
@@ -76,11 +51,8 @@ GESTURE_ACTIONS = {
     "peace":      "alt_tab",
 }
 
-# ---------------------------------------------------------------------------
-# Dynamic gesture labels
-# "neutral" is index 0 — the resting state (no motion / small drift).
+# Dynamic gesture labels — "neutral" is index 0, the resting state.
 # Number keys 1–N in dynamic_collector map to this list in order.
-# ---------------------------------------------------------------------------
 DYNAMIC_GESTURE_LABELS = [
     "neutral",       # resting — no action
     "swipe_left",    # previous track
@@ -89,9 +61,7 @@ DYNAMIC_GESTURE_LABELS = [
     "wave",          # show desktop (Win+D)
 ]
 
-# ---------------------------------------------------------------------------
-# Dynamic gesture → Windows action mapping
-# ---------------------------------------------------------------------------
+# Dynamic gesture → Windows action mapping.
 DYNAMIC_GESTURE_ACTIONS = {
     "neutral":     "none",
     "swipe_left":  "prev_track",
@@ -100,23 +70,13 @@ DYNAMIC_GESTURE_ACTIONS = {
     "wave":        "show_desktop",
 }
 
-# ---------------------------------------------------------------------------
-# Sequence settings
-# Frames captured per dynamic sample. At ~30 fps, 30 frames ≈ 1 second.
+# Frames per dynamic sample. At ~30 fps, 30 frames ≈ 1 second.
 # Must match between collection and inference — change only before retraining.
-# ---------------------------------------------------------------------------
 SEQUENCE_LENGTH = 30
 
-# ---------------------------------------------------------------------------
-# Recognition mode
-# "static"  — KNN/MLP on single frames (existing behaviour).
-# "dynamic" — LSTM on a rolling window of SEQUENCE_LENGTH frames.
-# ---------------------------------------------------------------------------
+# Recognition mode — "static" for KNN/MLP, "dynamic" for LSTM rolling window.
 MODE = "static"
 
-# ---------------------------------------------------------------------------
-# Dynamic-mode cooldown
 # Frames to suppress new predictions after a dynamic gesture fires.
 # Prevents the sliding window from retriggering as it advances past the motion.
-# ---------------------------------------------------------------------------
 DYNAMIC_COOLDOWN_FRAMES = 20

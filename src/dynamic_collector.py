@@ -1,22 +1,6 @@
-"""
-Dynamic gesture data collector.
-
-Run: python -m src.dynamic_collector
-
-Press 1–5 to select a gesture label, then press SPACE to record a
-SEQUENCE_LENGTH-frame sample. Each sample is saved as a (SEQUENCE_LENGTH, 42)
-float32 array to data/dynamic/<label>/XXXX.npy.
-
-Collection tips
----------------
-- Aim for 30–50 samples per class.
-- Collect at least as many 'neutral' samples as your largest motion class.
-  Neutral should cover: idle hand, small drifts, pauses between gestures.
-- Vary motion speed, starting position, and hand distance from camera to
-  build a diverse dataset.
-- Each sample captures ~1 second of motion. Start your gesture immediately
-  when you press SPACE.
-"""
+# Dynamic gesture data collector.
+# Press 1–5 to select a label, SPACE to record a SEQUENCE_LENGTH-frame sample.
+# Saves each sample as (SEQUENCE_LENGTH, 42) float32 to data/dynamic/<label>/.
 
 import os
 import sys

@@ -1,33 +1,6 @@
-"""
-Phase 2 — Labeled gesture data collection.
-
-Run: python -m src.collector
-
-HOW IT WORKS
-------------
-The webcam runs with the same MediaPipe pipeline as Phase 1. You pick the
-current gesture label with number keys, hold the gesture steady, and press
-SPACE to capture. Each capture:
-  1. Grabs the current frame's 21 landmarks.
-  2. Runs them through normalize_landmarks() → 42-float feature vector.
-  3. Appends one row  (label, f0, f1, …, f41)  to data/gestures.csv.
-
-The file is opened in append mode, so you can collect in multiple sessions
-without losing previous data.
-
-HOW MANY SAMPLES TO COLLECT
-----------------------------
-Aim for at least 50 samples per gesture (100+ for better accuracy).
-Vary: where your hand sits on screen, how far from the camera, slight
-rotations. The more diverse the samples, the better the classifier
-generalises to your natural movements during real use.
-
-CONTROLS
---------
-  1–7   Switch active gesture label (shown in the top bar)
-  SPACE  Capture one sample of the current gesture
-  Q      Quit and print a summary of collected counts
-"""
+# Phase 2 — Labeled gesture data collection via webcam.
+# Press 1–7 to pick a label, SPACE to capture, Q to quit.
+# Appends (label, f0..f41) rows to data/gestures.csv in append mode.
 
 import csv
 import os
@@ -63,8 +36,8 @@ def _draw_hand(frame, landmarks):
         cv2.circle(frame, (x, y), 5, (0, 0, 255), -1)
 
 
+# Draw status bar at top and key hints at bottom.
 def _draw_hud(frame, current_label, counts, flash):
-    """Status bar at top + key hints at bottom."""
     h, w = frame.shape[:2]
 
     bar_color = (0, 160, 0) if flash else (30, 30, 30)
@@ -93,8 +66,8 @@ def _draw_hud(frame, current_label, counts, flash):
     )
 
 
+# Count how many samples already exist per label in the CSV file.
 def _load_existing_counts():
-    """Count how many samples already exist per label in the CSV file."""
     counts = {label: 0 for label in GESTURE_LABELS}
     if not os.path.exists(DATA_PATH):
         return counts

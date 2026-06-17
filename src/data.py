@@ -1,9 +1,5 @@
-"""
-Shared data loading and splitting used by both KNN and MLP training.
-
-Both train.py and train_mlp.py call these functions with the same arguments
-so both models always see an identical data split.
-"""
+# Shared data loading and splitting for KNN and MLP training.
+# Both train.py and train_mlp.py use these so both see an identical split.
 
 import csv
 import os
@@ -17,8 +13,8 @@ TEST_SIZE = 0.2
 RANDOM_STATE = 42
 
 
+# Read gestures.csv and return (X float32 (N,42), y string (N,)).
 def load_dataset(csv_path=DATA_PATH):
-    """Read gestures.csv → (X: float32 array shape (N,42), y: string array shape (N,))."""
     if not os.path.exists(csv_path):
         sys.exit(
             f"ERROR: {csv_path} not found.\n"
@@ -38,6 +34,6 @@ def load_dataset(csv_path=DATA_PATH):
     return np.array(rows, dtype=np.float32), np.array(labels)
 
 
+# Stratified train/test split. Returns (X_train, X_test, y_train, y_test).
 def make_split(X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE):
-    """Stratified train/test split. Returns (X_train, X_test, y_train, y_test)."""
     return train_test_split(X, y, test_size=test_size, random_state=random_state, stratify=y)

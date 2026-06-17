@@ -1,41 +1,6 @@
-"""
-Phase 4 — Real-time gesture recognition with hold-to-confirm logic.
-
-Run: python -m src.recognizer
-
-What it does:
-  1. Loads the trained classifier from models/classifier.pkl.
-  2. Opens the webcam with the same MediaPipe pipeline as Phase 1.
-  3. Each frame: normalize landmarks → predict gesture label.
-  4. Applies hold-to-confirm: fills a rolling window (deque) with the last
-     HOLD_FRAMES predictions. A gesture is "confirmed" only when every slot
-     in the window agrees on the same non-neutral label.
-  5. Displays live prediction, a hold progress bar, and the confirmed label.
-  6. Calls controller.fire_action(gesture) when a gesture is confirmed,
-     then resets the window so the same gesture can't re-fire until you
-     return to neutral (fist) first.
-
-Press Q to quit.
-
-HOLD-TO-CONFIRM DESIGN
------------------------
-Problem: a single-frame prediction is noisy. If we fired an action on every
-frame the same gesture could trigger hundreds of times per second.
-
-Solution: require HOLD_FRAMES consecutive frames of agreement before firing.
-The deque always holds exactly HOLD_FRAMES entries (older ones drop off the
-left automatically). If all entries are the same non-neutral gesture, fire.
-
-This also prevents accidental triggers from brief transitional poses — your
-hand has to settle into the gesture before anything happens. The threshold is
-tunable in config.py without touching this file.
-
-NEUTRAL GESTURE
----------------
-"fist" is the resting state. It never triggers an action. Returning to fist
-after a confirmed gesture resets the hold window, making the system ready for
-the next intentional gesture.
-"""
+# Phase 4 — Real-time gesture recognition with hold-to-confirm logic.
+# Loads the trained classifier, runs MediaPipe each frame, and fires actions
+# only after HOLD_FRAMES consecutive frames agree on the same gesture.
 
 import collections
 import os
@@ -74,8 +39,8 @@ NEUTRAL_GESTURE  = "fist"
 NEUTRAL_DYNAMIC  = "neutral"
 
 
+# Return a predict(vec: np.ndarray) -> str callable for the active CLASSIFIER.
 def _load_classifier():
-    """Return a predict(vec: np.ndarray) -> str callable for the active CLASSIFIER."""
     if CLASSIFIER == "knn":
         if not os.path.exists(CLASSIFIER_PATH):
             sys.exit(
@@ -134,16 +99,10 @@ def _draw_hand(frame, landmarks):
         cv2.circle(frame, (x, y), 5, (0, 0, 255), -1)
 
 
+# Draw overlay: instant prediction, hold progress bar, and confirmed label.
 def _draw_hud(frame, instant_label, hold_window, confirmed_label, confirmed_until):
-    """
-    Overlay showing:
-      - Instant prediction (top left, small)
-      - Hold progress bar (how full the deque is with the current gesture)
-      - Confirmed label (large, centre, shown for ~1 second after confirmation)
-    """
     h, w = frame.shape[:2]
 
-    # --- dark top bar ---
     cv2.rectangle(frame, (0, 0), (w, 80), (20, 20, 20), -1)
 
     # Instant prediction
@@ -183,8 +142,8 @@ def _draw_hud(frame, instant_label, hold_window, confirmed_label, confirmed_unti
                 (w - 90, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 120, 120), 1)
 
 
+# Return a predict(seq: np.ndarray shape (SEQ_LEN, 42)) -> str callable.
 def _load_dynamic_model():
-    """Return a predict(seq: np.ndarray (SEQ_LEN, 42)) -> str callable."""
     import torch
     from src.train_lstm import GestureLSTM, HIDDEN_SIZE, NUM_LAYERS
     for path in (LSTM_PATH, LSTM_LABELS_PATH):
